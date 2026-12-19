@@ -1,0 +1,57 @@
+--- a/Xext/xkeyboard/ddxLoad.c
++++ b/Xext/xkeyboard/ddxLoad.c
+@@ -499,6 +499,24 @@
+     return xkb;
+ }
+ 
++/* A little-endian XKM for the supported Linux targets. Load the compiled
++ * map in memory even on machines without any X11 configuration installed. */
++#include "us-keymap.h"
++
++static XkbDescPtr
++xwlDefaultKeymap(void)
++{
++    XkbDescPtr xkb = NULL;
++    FILE *stream = fmemopen(xwl_us_keymap, sizeof(xwl_us_keymap), "rb");
++    if (!stream)
++        return NULL;
++    XkmReadFile(stream, 0, XkmAllIndicesMask, &xkb);
++    fclose(stream);
++    if (xkb)
++        LogMessage(X_INFO, "XKB: using built-in US keymap\n");
++    return xkb;
++}
++
+ static XkbDescPtr
+ KeymapOrDefaults(DeviceIntPtr dev, XkbDescPtr xkb)
+ {
+@@ -518,7 +536,7 @@
+ 
+     XkbFreeRMLVOSet(&dflts, FALSE);
+ 
+-    return xkb;
++    return xkb ? xkb : xwlDefaultKeymap();
+ }
+ 
+ 
+@@ -537,6 +555,10 @@
+     need = XkmSymbolsMask | XkmCompatMapMask | XkmTypesMask |
+         XkmKeyNamesMask | XkmVirtualModsMask;
+ 
++    if (access(XKB_BIN_DIRECTORY "/xkbcomp", X_OK) ||
++        access(XKB_BASE_DIRECTORY "/rules/" XKB_DFLT_RULES, R_OK))
++        return xwlDefaultKeymap();
++
+     xkb = XkbCompileKeymapForDevice(dev, rmlvo, need);
+ 
+     return KeymapOrDefaults(dev, xkb);
+@@ -557,6 +579,9 @@
+     /* These are the components we really really need */
+     need = XkmSymbolsMask | XkmCompatMapMask | XkmTypesMask |
+            XkmKeyNamesMask | XkmVirtualModsMask;
++
++    if (access(XKB_BIN_DIRECTORY "/xkbcomp", X_OK))
++        return xwlDefaultKeymap();
+ 
+     provided =
+         XkbDDXLoadKeymapFromString(dev, keymap, keymap_length,

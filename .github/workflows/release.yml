@@ -1,0 +1,142 @@
+name: Test and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xwayland-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find the latest reachable release
+        id: history
+        run: |
+          previous=$(git tag --merged "$GITHUB_SHA" --sort=-version:refname |
+            awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !seen++ { print }')
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Calculate the next version from conventional commits
+        id: semver
+        if: github.event_name == 'push' && steps.history.outputs.previous != ''
+        uses: ietf-tools/semver-action@46feaa27e7375da0e3d602721e9fb9573598b880 # v1.12.0
+        with:
+          token: ${{ github.token }}
+          branch: ${{ github.sha }}
+          fromTag: ${{ steps.history.outputs.previous }}
+          noNewCommitBehavior: silent
+          noVersionBumpBehavior: silent
+
+      - name: Set the build version
+        id: version
+        env:
+          PREVIOUS: ${{ steps.history.outputs.previous }}
+          NEXT: ${{ steps.semver.outputs.next }}
+        run: |
+          # Bootstrap from VERSION on a repository with no SemVer tags.
+          if [[ -z $PREVIOUS ]]; then NEXT="v$(cat VERSION)"; fi
+          tag=${NEXT:-$PREVIOUS}
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          if [[ $GITHUB_EVENT_NAME == push && $tag != "$PREVIOUS" ]]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64, arm_hf, arm_64, riscv_64]
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION_NUMBER: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install build and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends aria2 build-essential \
+            python3 meson ninja-build pkg-config ccache libexpat1-dev qemu-user \
+            bubblewrap x11-apps libx11-dev x11-xkb-utils xkb-data
+          # Ubuntu 24.04 restricts unprivileged user namespaces.
+          if ! bwrap --unshare-all --ro-bind / / -- true; then
+            sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+          /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+            bwrap --unshare-all --ro-bind / / -- true
+          fi
+
+      - name: Build with dyne/musl
+        run: |
+          printf '%s\n' "$VERSION_NUMBER" > VERSION
+          python3 tools/build.py "$TARGET"
+
+      - name: Verify static ELF and run both compositor tests
+        run: python3 tests/check.py "$TARGET"
+
+      - name: Package the tested binary and notices
+        run: python3 tools/package.py "$TARGET"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: linux-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: [version, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: linux-*
+          merge-multiple: true
+
+      - name: Publish four verified binaries with SHA-256 checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          assets=()
+          for target in x86_64 arm_hf arm_64 riscv_64; do
+            name="xwayland-$TAG-linux-$target"
+            [[ -s $name && -s $name.tar.gz ]]
+            assets+=("$name" "$name.tar.gz")
+            cat "SHA256SUMS.$target" >> SHA256SUMS
+          done
+          sha256sum --check SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Xwayland $TAG" --generate-notes --notes \
+            'Static XLibre-based Xwayland. The raw executables are for injection. The archives include the identical executable, documentation and license notices.' \
+            "${assets[@]}" SHA256SUMS

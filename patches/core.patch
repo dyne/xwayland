@@ -1,0 +1,135 @@
+--- a/meson.build
++++ b/meson.build
+@@ -90,7 +90,7 @@
+ xf86dgaproto_req = '>= 2.0.99.1'
+ xshmfence_req = '>= 1.1'
+ 
+-x11_dep = dependency('x11')
++
+ xproto_dep = dependency('xproto', version: xproto_req, fallback: ['xorgproto', 'ext_xorgproto'])
+ randrproto_dep = dependency('randrproto', version: '>= 1.6.0', fallback: ['xorgproto', 'ext_xorgproto'])
+ renderproto_dep = dependency('renderproto', version: '>= 0.11', fallback: ['xorgproto', 'ext_xorgproto'])
+@@ -121,7 +121,7 @@
+ pixman_dep = dependency('pixman-1')
+ libbsd_dep = dependency('libbsd-overlay', required: false)
+ xkbcomp_dep = dependency('xkbcomp', required: false)
+-xkbfile_dep = dependency('xkbfile')
++
+ xfont2_dep = dependency('xfont2', version: '>= 2.0')
+ 
+ dbus_required = get_option('systemd_logind') == 'true'
+@@ -288,17 +288,9 @@
+ 
+ build_xmodesetting = get_option('xmodesetting')
+ 
+-build_xserver = (build_xorg or
+-                 build_xnest or
+-                 build_xvfb or
+-                 build_xsixel or
+-                 build_xquartz or
+-                 build_xephyr or
+-                 build_xfake or
+-                 build_xfbdev or
+-                 build_xmodesetting)
+-
++build_xserver = true
+ summary({
++        'Xwayland': true,
+         'Xorg': build_xorg,
+         'Xnest': build_xnest,
+         'Xvfb': build_xvfb,
+@@ -673,7 +665,7 @@
+ 
+     pixman_dep,
+     libbsd_dep,
+-    xkbfile_dep,
++
+     xfont2_dep,
+     xdmcp_dep,
+ ]
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -189,3 +189,4 @@
+        description: 'testsuite: run rendercheck triangles tests (might fail on Xephyr)')
+ option('test_xephyr_gles', type: 'boolean', value: true,
+        description: 'testsuite: run gles2/gles3 tests on Xephyr (might fail w/o DRI)')
++option('xwl_version', type: 'string', value: '0.1.0')
+--- a/hw/meson.build
++++ b/hw/meson.build
+@@ -1,24 +1 @@
+-subdir('kdrive')
+-
+-if build_xvfb
+-    subdir('vfb')
+-endif
+-if build_xsixel
+-    subdir('xsixel')
+-endif
+-
+-if build_xnest
+-    subdir('xnest')
+-endif
+-
+-if build_xorg
+-    subdir('xfree86')
+-endif
+-
+-if build_xquartz
+-    subdir('xquartz')
+-endif
+-
+-if build_xwin
+-    subdir('xwin')
+-endif
++subdir('xwayland')
+--- a/dix/property.c
++++ b/dix/property.c
+@@ -155,6 +155,7 @@
+ }
+ 
+ CallbackListPtr PropertyFilterCallback;
++CallbackListPtr PropertyStateCallback;
+ 
+ static void
+ deliverPropertyNotifyEvent(WindowPtr pWin, int state, PropertyPtr pProp)
+@@ -168,6 +169,9 @@
+         .u.property.time = currentTime.milliseconds,
+     };
+     event.u.u.type = PropertyNotify;
++
++    PropertyStateRec rec = { .win = pWin, .prop = pProp, .state = state };
++    CallCallbacks(&PropertyStateCallback, &rec);
+ 
+     DeliverEvents(pWin, &event, 1, (WindowPtr) NULL);
+ }
+--- a/dix/property_priv.h
++++ b/dix/property_priv.h
+@@ -93,6 +93,7 @@
+ } PropertyFilterParam;
+ 
+ extern CallbackListPtr PropertyFilterCallback;
++extern CallbackListPtr PropertyStateCallback;
+ 
+ int dixLookupProperty(PropertyPtr *result, WindowPtr pWin, Atom proprty,
+                       ClientPtr pClient, Mask access_mode);
+--- a/Xext/composite/compint.h
++++ b/Xext/composite/compint.h
+@@ -183,6 +183,9 @@
+  compFreeClientWindow(WindowPtr pWin, XID id);
+ 
+ int
++ compRedirectWindow(ClientPtr pClient, WindowPtr pWin, int update);
++
++int
+  compUnredirectWindow(ClientPtr pClient, WindowPtr pWin, int update);
+ 
+ int
+--- a/Xext/composite/compositeext_intern.h
++++ b/Xext/composite/compositeext_intern.h
+@@ -17,6 +17,5 @@
+ bool compReallocPixmap(WindowPtr pWin, int x, int y, unsigned int w, unsigned int h, int bw);
+ bool compCreateOverlayWindow(ScreenPtr pScreen);
+ bool compScreenInit(ScreenPtr pScreen);
+-int compRedirectWindow(ClientPtr pClient, WindowPtr pWin, int update);
+ 
+ #endif /* _XSERVER_COMPOSITEEXT_INTERN_H_ */

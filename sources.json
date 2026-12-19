@@ -1,0 +1,38 @@
+{
+  "wayland": {
+    "url": "https://gitlab.freedesktop.org/wayland/wayland/-/releases/1.24.0/downloads/wayland-1.24.0.tar.xz",
+    "sha256": "82892487a01ad67b334eca83b54317a7c86a03a89cfadacfef5211f11a5d0536"
+  },
+  "wayland-protocols": {
+    "url": "https://deb.debian.org/debian/pool/main/w/wayland-protocols/wayland-protocols_1.47.orig.tar.xz",
+    "sha256": "5fd4349bcbc9bab9a46f8cf77d1f434296a7a052c87440a094f63fcf62a58e20"
+  },
+  "xorgproto": {
+    "url": "https://codeload.github.com/X11Libre/mirror.fdo.xorgproto/tar.gz/67469711055522b8adb2d795b01e7ba98cb8816c",
+    "sha256": "dd6a2c24eb88762316db0451de1b71850990186d92554e0fa6d9a2d465b6b3d4"
+  },
+  "xau": {
+    "url": "https://codeload.github.com/X11Libre/mirror.fdo.libXau/tar.gz/a9c65683e68b3a4349afee5d7673b393fb924d2e",
+    "sha256": "f3311ba8325de55ab16a594a55588f331897a0fa4e537f8f32a216366701ec8d"
+  },
+  "libX11": {
+    "url": "https://codeload.github.com/X11Libre/mirror.fdo.libX11/tar.gz/1b169059efaf9d52f31bf5f25a3f9eece2c2e955",
+    "sha256": "d1f768a68995a5780488d2b0f438644740c51dbef1655612616a521bffe60373"
+  },
+  "libXfont": {
+    "url": "https://codeload.github.com/X11Libre/mirror.fdo.libXfont/tar.gz/112d4254f13f2372bdfd1da9ad1eff950cef22b9",
+    "sha256": "72e4c0a4153fd065f4a895ed406a0353407de16c4f929f23c18f8a0d97a54fb6"
+  },
+  "libxcvt": {
+    "url": "https://codeload.github.com/X11Libre/mirror.fdo.libxcvt/tar.gz/049b79b74a42dfdc5feea6dd9b98256269610935",
+    "sha256": "c81c43a7e496a14bf1fb3c1c07b37ad4d5a18614f2b32392a7ebef8a22f0df2d"
+  },
+  "libxkbfile": {
+    "url": "https://codeload.github.com/X11Libre/mirror.fdo.libxkbfile/tar.gz/8d0c27a7177681d7e847783da2b1cbac448adeef",
+    "sha256": "4b3c17d0a5ac5af1c8fe27b78fb473042386e8688c7f4ae4e506b8ba78cbc15d"
+  },
+  "core": {
+    "url": "https://codeload.github.com/X11Libre/xserver/tar.gz/0661a36aca1a104a40b68c47f937be2b50f44b8f",
+    "sha256": "9c8f774a27b0409b362a8d4ab3aec8a1059ef75d063d43bdc72ca7f5e968edf1"
+  }
+}
